@@ -80,3 +80,7 @@ src/
   style.css        # Application styles
 test-files/        # Example KML files
 ```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
