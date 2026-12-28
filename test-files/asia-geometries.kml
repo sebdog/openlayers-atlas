@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Asian geometries</name>
+    <Placemark>
+      <name>Tokyo point</name>
+      <Point>
+        <coordinates>139.6917,35.6895,0</coordinates>
+      </Point>
+    </Placemark>
+    <Placemark>
+      <name>Yokohama LineString</name>
+      <LineString>
+        <coordinates>139.6380,35.4437,0 139.6500,35.4550,0 139.6700,35.4700,0</coordinates>
+      </LineString>
+    </Placemark>
+    <Placemark>
+      <name>Osaka polygon</name>
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>135.4900,34.6800,0 135.5300,34.6800,0 135.5300,34.7000,0 135.4900,34.7000,0 135.4900,34.6800,0</coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>

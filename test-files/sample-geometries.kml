@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Sample geometries</name>
+    <Placemark>
+      <name>Sample point</name>
+      <Point>
+        <coordinates>-122.4194,37.7749,0</coordinates>
+      </Point>
+    </Placemark>
+    <Placemark>
+      <name>Sample LineString</name>
+      <LineString>
+        <tessellate>1</tessellate>
+        <coordinates>-74.0060,40.7128,0 -73.9855,40.7580,0 -73.9712,40.7831,0</coordinates>
+      </LineString>
+    </Placemark>
+    <Placemark>
+      <name>Sample polygon</name>
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>-0.1500,51.5050,0 -0.1100,51.5050,0 -0.1100,51.5250,0 -0.1500,51.5250,0 -0.1500,51.5050,0</coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>

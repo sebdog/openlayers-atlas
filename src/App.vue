@@ -1,12 +1,14 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import Feature from 'ol/Feature.js'
 import GeometryCollection from 'ol/geom/GeometryCollection.js'
 import LineString from 'ol/geom/LineString.js'
 import OLMap from 'ol/Map.js'
 import OLPoint from 'ol/geom/Point.js'
 import { fromLonLat, transform, transformExtent } from 'ol/proj.js'
+import CircleStyle from 'ol/style/Circle.js'
 import { Fill, Stroke, Style, Text } from 'ol/style.js'
+import KML from 'ol/format/KML.js'
 import Graticule from 'ol/layer/Graticule.js'
 import LayerGroup from 'ol/layer/Group.js'
 import TileLayer from 'ol/layer/Tile.js'
@@ -18,6 +20,10 @@ import { Bounds, Point as GridPoint } from '@ngageoint/grid-js'
 import { GridType, GridZones, MGRS, UTM } from '@ngageoint/mgrs-js'
 
 const mapElement = ref(null)
+const kmlFileInput = ref(null)
+const kmlStatus = ref('')
+const uploadedFiles = shallowRef([])
+const uploadedFilesMenuOpen = ref(false)
 const horizontalAxis = ref('Longitude')
 const verticalAxis = ref('Latitude')
 const gridVisible = ref(true)
@@ -28,6 +34,96 @@ let map
 let gridLayerGroup
 let graticuleLayer
 let refreshGrid
+let nextUploadedFileId = 0
+
+function getKmlFeatureStyle(feature) {
+  const name = feature.get('name')
+  return new Style({
+    fill: new Fill({ color: 'rgba(24, 123, 120, 0.18)' }),
+    stroke: new Stroke({ color: '#187b78', width: 2.5 }),
+    image: new CircleStyle({
+      radius: 6,
+      fill: new Fill({ color: '#187b78' }),
+      stroke: new Stroke({ color: '#ffffff', width: 2 }),
+    }),
+    text: name
+      ? new Text({
+          text: String(name),
+          placement: 'point',
+          textAlign: 'center',
+          font: '600 13px "Segoe UI", sans-serif',
+          fill: new Fill({ color: '#173c3a' }),
+          stroke: new Stroke({ color: 'rgba(255, 255, 255, 0.95)', width: 3 }),
+          overflow: true,
+        })
+      : undefined,
+  })
+}
+
+function toggleUploadedFileVisibility(file) {
+  const visible = !file.visible
+  file.layer.setVisible(visible)
+  uploadedFiles.value = uploadedFiles.value.map((uploadedFile) => (
+    uploadedFile.id === file.id ? { ...uploadedFile, visible } : uploadedFile
+  ))
+}
+
+async function uploadKml(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+
+  try {
+    const kml = new KML({ extractStyles: false })
+    const features = kml.readFeatures(await file.text(), {
+      featureProjection: map.getView().getProjection(),
+    })
+    const supportedTypes = new Set([
+      'Point',
+      'MultiPoint',
+      'LineString',
+      'MultiLineString',
+      'Polygon',
+      'MultiPolygon',
+      'GeometryCollection',
+    ])
+    const renderableFeatures = features.filter((feature) => {
+      const geometry = feature.getGeometry()
+      return geometry && supportedTypes.has(geometry.getType())
+    })
+
+    if (renderableFeatures.length === 0) {
+      kmlStatus.value = 'No point, line, or polygon features found in this KML file.'
+      return
+    }
+
+    const source = new VectorSource({ wrapX: false })
+    source.addFeatures(renderableFeatures)
+    const layer = new VectorLayer({ source, style: getKmlFeatureStyle })
+    const id = nextUploadedFileId++
+    layer.setZIndex(60 + id)
+    map.addLayer(layer)
+    uploadedFiles.value = [
+      ...uploadedFiles.value,
+      {
+        id,
+        name: file.name,
+        featureCount: renderableFeatures.length,
+        visible: true,
+        layer,
+      },
+    ]
+    map.getView().fit(source.getExtent(), {
+      padding: [100, 80, 80, 360],
+      maxZoom: 16,
+      duration: 400,
+    })
+    kmlStatus.value = `${file.name} · ${renderableFeatures.length} feature${renderableFeatures.length === 1 ? '' : 's'} loaded`
+  } catch {
+    kmlStatus.value = `Could not read ${file.name} as a KML file.`
+  } finally {
+    event.target.value = ''
+  }
+}
 
 function getGridType(resolution) {
   if (resolution > GridType.HUNDRED_KILOMETER / GRID_SPACING_PIXELS) return GridType.GZD
@@ -176,7 +272,6 @@ onMounted(() => {
     wrapX: true,
   })
   graticuleLayer.setZIndex(50)
-
   map = new OLMap({
     target: mapElement.value,
     layers: [
@@ -384,6 +479,52 @@ onBeforeUnmount(() => {
             <option value="latlon">Lat-Lon</option>
           </select>
         </label>
+        <input
+          ref="kmlFileInput"
+          class="kml-file-input"
+          type="file"
+          accept=".kml,application/vnd.google-earth.kml+xml,application/xml,text/xml"
+          @change="uploadKml"
+        />
+        <button class="kml-upload" type="button" @click="kmlFileInput?.click()">
+          Upload KML
+        </button>
+        <div class="uploaded-files-menu">
+          <button
+            class="uploaded-files-trigger"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="uploaded-files-popover"
+            :aria-expanded="uploadedFilesMenuOpen"
+            @click="uploadedFilesMenuOpen = !uploadedFilesMenuOpen"
+          >
+            Files <span class="uploaded-file-count">{{ uploadedFiles.length }}</span>
+          </button>
+          <div
+            v-if="uploadedFilesMenuOpen"
+            id="uploaded-files-popover"
+            class="uploaded-files-popover"
+            role="dialog"
+            aria-label="Uploaded KML files"
+            @keydown.esc.stop="uploadedFilesMenuOpen = false"
+          >
+            <p class="uploaded-files-heading">Uploaded files</p>
+            <ul v-if="uploadedFiles.length" class="uploaded-files-list">
+              <li v-for="file in uploadedFiles" :key="file.id" class="uploaded-file-row">
+                <label>
+                  <input
+                    type="checkbox"
+                    :checked="file.visible"
+                    @change="toggleUploadedFileVisibility(file)"
+                  />
+                  <span class="uploaded-file-name">{{ file.name }}</span>
+                </label>
+                <small>{{ file.featureCount }} feature{{ file.featureCount === 1 ? '' : 's' }}</small>
+              </li>
+            </ul>
+            <p v-else class="uploaded-files-empty">No KML files uploaded yet.</p>
+          </div>
+        </div>
         <button
           class="grid-toggle"
           type="button"
@@ -401,6 +542,7 @@ onBeforeUnmount(() => {
       <p class="eyebrow">YOUR MAP, YOUR WAY</p>
       <h1>Explore the world.</h1>
       <p>Pan and zoom to explore. Grid coordinates are labeled along the map edges.</p>
+      <p v-if="kmlStatus" class="kml-status" role="status">{{ kmlStatus }}</p>
       <div v-show="gridVisible" class="axis-names" aria-label="Map axes">
         <span>{{ horizontalAxis }}</span>
         <span>{{ verticalAxis }}</span>
